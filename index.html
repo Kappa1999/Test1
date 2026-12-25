@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>運動姿勢比對 v2</title><!-- pose-compare v2: offset/time-sync/UI fix -->
+<title>運動姿勢比對 v3</title><!-- pose-compare v3: alignment accuracy + UI (play center, no top uploads, no panel titles, no emoji) -->
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -19,11 +19,6 @@ button:active{opacity:.6}
 input[type=range]{width:100%;accent-color:#fff;height:32px}
 input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;font:inherit}
 #app{max-width:560px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-#uploads{display:flex;gap:2px;flex:0 0 auto;order:1}
-#uploads.hide{display:none}
-#uploads button{flex:1;padding:16px 6px;font-size:17px;font-weight:600}
-#btnMine{background:#fff;color:#000}
-#btnRef{background:#3a3a3c;color:#fff}
 #status{order:2;background:#1c1c1e;color:#ddd;padding:6px 12px;font-size:13px;min-height:30px;display:flex;align-items:center;gap:10px;flex:0 0 auto}
 .grow{flex:1}
 #measureBarWrap{height:4px;background:#333;display:none;flex:0 0 auto;order:2}
@@ -35,7 +30,8 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
 #vidRef.negative{filter:invert(1) hue-rotate(180deg)}
 #markers{position:absolute;inset:0;pointer-events:none}
 #emptyHint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#888;font-size:15px;text-align:center;padding:20px}
-#fsBtn{position:absolute;right:4px;bottom:26px;font-size:22px;padding:10px;text-shadow:0 1px 4px #000;z-index:5}
+#fsBtn{position:absolute;right:4px;bottom:26px;padding:10px;filter:drop-shadow(0 1px 4px #000);z-index:5}
+#fsBtn svg{display:block}
 #fsPlay{position:absolute;left:50%;transform:translateX(-50%);bottom:96px;font-size:34px;display:none;text-shadow:0 1px 6px #000;z-index:5;padding:12px 20px}
 #stageWrap.fs #fsPlay{display:block}
 #stageWrap.fs #progressWrap{bottom:64px}
@@ -44,7 +40,9 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
 #progressFill{height:100%;background:#fff;width:0%}
 #progressKnob{position:absolute;top:8px;width:4px;height:14px;background:#fff;margin-left:-2px}
 #timeLabel{position:absolute;left:8px;bottom:30px;font-size:12px;background:rgba(0,0,0,.45);padding:2px 6px;text-shadow:0 1px 4px #000;z-index:5;pointer-events:none}
-#transport{display:flex;align-items:center;justify-content:center;gap:2px;background:#111;padding:2px 6px;flex:0 0 auto;order:4}
+#transport{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:#111;padding:2px 6px;flex:0 0 auto;order:4}
+#transport .tLeft{display:flex;justify-content:flex-start;gap:2px}
+#transport .tRight{display:flex;justify-content:flex-end}
 #transport svg{display:block;margin:auto}
 #transport button{font-size:15px;min-width:52px;padding:12px 6px}
 #transport button.on{background:#fff;color:#000;font-weight:700}
@@ -54,9 +52,9 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
 #toolbar button.on{background:#2c2c2e;color:#fff;font-weight:700}
 .panel{display:none;background:#161617;padding:6px 14px 14px;flex:0 1 auto;order:5;max-height:36dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .panel.open{display:block}
-.panelHead{display:flex;align-items:center;justify-content:space-between;padding:6px 0}
-.panelHead .t{font-weight:700;font-size:16px}
-.panelHead .check{font-size:22px;padding:6px 10px}
+.panelHead{display:flex;align-items:center;justify-content:flex-end;padding:2px 0}
+.panelHead .check{padding:8px 10px}
+.panelHead .check svg{display:block}
 .band{background:#222224;padding:10px 12px;margin:8px -14px}
 .band2{background:#1d1d1f;padding:10px 12px;margin:8px -14px}
 .row{display:flex;align-items:center;gap:8px}
@@ -75,7 +73,8 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
 #trimModal{position:fixed;inset:0;background:#000;z-index:80;display:none;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #trimModal.open{display:flex}
 #trimHead{display:flex;align-items:center;justify-content:space-between;padding:8px 12px}
-#trimHead button{font-size:24px;padding:8px 14px}
+#trimHead button{padding:8px 14px}
+#trimHead button svg{display:block}
 #trimVideoWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;background:#000}
 #trimVideo{max-width:100%;max-height:100%}
 #filmstrip{display:flex;gap:2px;padding:8px 12px;overflow-x:auto;min-height:64px}
@@ -86,13 +85,9 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
 </head>
 <body>
 <div id="app">
-  <div id="uploads">
-    <button id="btnMine">上傳我的影片</button>
-    <button id="btnRef">上傳示範影片</button>
-  </div>
   <input type="file" id="fileMine" accept="video/*" class="hidden">
   <input type="file" id="fileRef" accept="video/*" class="hidden">
-  <div id="status"><span class="grow" id="statusText">先上傳兩部影片（v2）</span><button id="cancelMeasure" class="hidden">取消量測</button></div>
+  <div id="status"><span class="grow" id="statusText">點下方「上傳」選擇兩部影片</span><button id="cancelMeasure" class="hidden">取消量測</button></div>
   <div id="measureBarWrap"><div id="measureBar"></div></div>
   <div id="stageWrap">
     <div id="zoomLayer">
@@ -100,18 +95,20 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
       <video id="vidRef" playsinline muted preload="auto"></video>
       <canvas id="markers"></canvas>
     </div>
-    <div id="emptyHint">上傳我的影片與示範影片後<br>會自動對齊重疊</div>
+    <div id="emptyHint">點下方「上傳」選擇我的影片與示範影片<br>上傳後會自動對齊重疊</div>
     <div id="timeLabel">0.0 / 0.0</div>
-    <button id="fsBtn" aria-label="全螢幕">⛶</button>
+    <button id="fsBtn" aria-label="全螢幕"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button id="fsPlay" aria-label="播放"></button>
     <div id="progressWrap"><div id="progressTrack"><div id="progressFill"></div></div><div id="progressKnob"></div></div>
   </div>
   <div id="transport">
-    <button data-overall="0.25">0.25×</button>
-    <button data-overall="0.5">0.5×</button>
-    <button data-overall="1" class="on">1×</button>
+    <div class="tLeft">
+      <button data-overall="0.25">0.25×</button>
+      <button data-overall="0.5">0.5×</button>
+      <button data-overall="1" class="on">1×</button>
+    </div>
     <button id="playBtn" aria-label="播放/暫停"></button>
-    <button id="restartBtn" aria-label="從頭">↺</button>
+    <div class="tRight"><button id="restartBtn" aria-label="從頭"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 5v6h6"/><path d="M4.5 11a8 8 0 1 1-1 5"/></svg></button></div>
   </div>
   <div id="toolbar">
     <button data-panel="panelUpload">上傳</button>
@@ -122,14 +119,14 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
     <button data-panel="panelExport">輸出</button>
   </div>
   <section class="panel" id="panelUpload">
-    <div class="panelHead"><span class="t">上傳</span><button class="check">✓</button></div>
+    <div class="panelHead"><button class="check" aria-label="完成"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
     <button class="bigBtn" id="upMine2">上傳我的影片</button>
     <button class="greyBtn" id="upRef2">上傳示範影片</button>
     <div class="band"><div class="row"><label>我的影片</label><span class="grow small" id="infoMine">未上傳</span><button id="retrimMine">重新截取</button></div></div>
     <div class="band2"><div class="row"><label>示範影片</label><span class="grow small" id="infoRef">未上傳</span><button id="retrimRef">重新截取</button></div></div>
   </section>
   <section class="panel" id="panelAlign">
-    <div class="panelHead"><span class="t">對齊</span><button class="check">✓</button></div>
+    <div class="panelHead"><button class="check" aria-label="完成"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
     <div class="band">
       <div class="row"><label>透明度</label><input type="range" id="opacityRange" min="10" max="100" value="50"><span class="val" id="opacityVal">50%</span></div>
       <div class="row"><label>大小微調</label><input type="range" id="fineScale" min="70" max="140" value="100"><span class="val" id="fineScaleVal">100%</span></div>
@@ -144,7 +141,7 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
     <div class="small" id="alignInfo"></div>
   </section>
   <section class="panel" id="panelTime">
-    <div class="panelHead"><span class="t">時間</span><button class="check">✓</button></div>
+    <div class="panelHead"><button class="check" aria-label="完成"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
     <div class="band">
       <div class="row"><label>我的速度</label><input type="range" id="speedMine" min="10" max="200" value="100"><span class="val" id="speedMineVal">1×</span></div>
       <div class="preset" data-speed-for="mine"></div>
@@ -156,13 +153,13 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
       <div class="small">正值＝示範延後開始</div>
     </div>
     <div class="seg">
-      <button id="stepBack">|◀ 上一幀</button>
-      <button id="stepFwd">下一幀 ▶|</button>
-      <button id="restartBtn2">↺ 從頭</button>
+      <button id="stepBack">上一幀</button>
+      <button id="stepFwd">下一幀</button>
+      <button id="restartBtn2">從頭</button>
     </div>
   </section>
   <section class="panel" id="panelMode">
-    <div class="panelHead"><span class="t">模式</span><button class="check">✓</button></div>
+    <div class="panelHead"><button class="check" aria-label="完成"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
     <div class="seg" id="modeSeg">
       <button data-mode="overlap">重疊比對</button>
       <button data-mode="flicker">閃爍比對</button>
@@ -171,14 +168,14 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
     </div>
   </section>
   <section class="panel" id="panelSave">
-    <div class="panelHead"><span class="t">儲存</span><button class="check">✓</button></div>
+    <div class="panelHead"><button class="check" aria-label="完成"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
     <input type="text" id="saveName" placeholder="紀錄名稱">
     <button class="bigBtn" id="saveBtn">儲存比對</button>
     <div id="saveList"></div>
     <div class="small">存檔只存設定與軌跡，不存影片；載入後需重新上傳兩部影片。</div>
   </section>
   <section class="panel" id="panelExport">
-    <div class="panelHead"><span class="t">輸出</span><button class="check">✓</button></div>
+    <div class="panelHead"><button class="check" aria-label="完成"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
     <div class="seg" id="exportSpeedSeg">
       <button data-factor="1" class="on">目前速度</button>
       <button data-factor="0.5">兩邊放慢一半</button>
@@ -190,7 +187,7 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
   </section>
 </div>
 <div id="trimModal">
-  <div id="trimHead"><button id="trimCancel">✕</button><span id="trimTitle">截取</span><button id="trimConfirm">✓</button></div>
+  <div id="trimHead"><button id="trimCancel" aria-label="取消"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M5 5 L19 19 M19 5 L5 19"/></svg></button><span id="trimTitle">截取</span><button id="trimConfirm" aria-label="確認"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
   <div id="trimVideoWrap"><video id="trimVideo" playsinline muted preload="auto"></video></div>
   <div id="filmstrip"></div>
   <div id="trimControls">
@@ -269,6 +266,24 @@ function estimateOffset(trackA,trackB){
     const score=cov/Math.sqrt(va*vb);
     if(score>best.score)best={offset:Math.round(off*100)/100,score};
   }
+  /* 在最佳值附近以 0.01s 步距細修 */
+  if(best.score>-2){
+    const center=best.offset;
+    for(let off=center-0.05;off<=center+0.0501;off+=0.01){
+      const start=Math.max(0,off), end=Math.min(durA,durB+off);
+      if(end-start<0.8)continue;
+      let n=0,sa=0,sb=0,saa=0,sbb=0,sab=0;
+      for(let t=start;t<=end;t+=0.01){
+        const a=sigA(t), b=sigB(t-off);
+        n++;sa+=a;sb+=b;saa+=a*a;sbb+=b*b;sab+=a*b;
+      }
+      if(n<16)continue;
+      const cov=sab-sa*sb/n, va=saa-sa*sa/n, vb=sbb-sb*sb/n;
+      if(va<=1e-9||vb<=1e-9)continue;
+      const score=cov/Math.sqrt(va*vb);
+      if(score>best.score)best={offset:Math.round(off*100)/100,score};
+    }
+  }
   return best;
 }
 function cleanTrack(track){
@@ -302,12 +317,18 @@ function cleanTrack(track){
 function posePoint(lms,vw,vh){
   if(!lms||lms.length<25)return null;
   const P=i=>lms[i];
-  const scx=(P(11).x+P(12).x)/2, scy=(P(11).y+P(12).y)/2;
-  const hcx=(P(23).x+P(24).x)/2, hcy=(P(23).y+P(24).y)/2;
+  /* visibility 加權：側面時被遮住那側權重低，中心不被拉偏 */
+  const wavg=(a,b)=>{
+    const wa=Math.max(0.05,a.visibility??1), wb=Math.max(0.05,b.visibility??1);
+    return{x:(a.x*wa+b.x*wb)/(wa+wb),y:(a.y*wa+b.y*wb)/(wa+wb)};
+  };
+  const sc=wavg(P(11),P(12)), hc=wavg(P(23),P(24));
+  const scx=sc.x, scy=sc.y, hcx=hc.x, hcy=hc.y;
   const torso=Math.hypot((scx-hcx)*vw,(scy-hcy)*vh);
   if(torso<10)return null;
   let bx0=1,by0=1,bx1=0,by1=0;
-  for(const p of lms){bx0=Math.min(bx0,p.x);by0=Math.min(by0,p.y);bx1=Math.max(bx1,p.x);by1=Math.max(by1,p.y);}
+  const vis=lms.filter(p=>(p.visibility??1)>0.5);
+  for(const p of (vis.length>=8?vis:lms)){bx0=Math.min(bx0,p.x);by0=Math.min(by0,p.y);bx1=Math.max(bx1,p.x);by1=Math.max(by1,p.y);}
   return {scx,scy,hcx,hcy,torso,wx:(P(15).x+P(16).x)/2,wy:(P(15).y+P(16).y)/2,bx0,by0,bx1,by1};
 }
 function choosePose(list,vw,vh,prev){
@@ -351,7 +372,7 @@ const S={playing:false,mt:0,offset:0,opacity:0.5,mode:"overlap",negative:false,m
 try{const p=JSON.parse(localStorage.getItem("pc-settings")||"{}");
   if(p.mode)S.mode=p.mode; S.negative=!!p.negative; if(p.opacity)S.opacity=p.opacity;}catch(e){}
 function persistSettings(){try{localStorage.setItem("pc-settings",JSON.stringify({mode:S.mode,negative:S.negative,opacity:S.opacity}));}catch(e){}}
-function setStatus(t){$("statusText").textContent=t;}
+function setStatus(t){$("statusText").textContent=t.startsWith("v3")?t:"v3 · "+t;}
 function clipDur(c){return Math.max(0,c.trimEnd-c.trimStart);}
 function totalTime(){
   return stageTotal(
@@ -433,12 +454,12 @@ function syncVideo(side,force){
   const dur=clipDur(c), lt=localTime(side,S.mt), want=c.trimStart+lt;
   const inRange=stageInRange(side,S.mt,c.speed,S.offset,dur);
   const drift=want-c.video.currentTime;
-  if(force||Math.abs(drift)>0.35){
+  if(force||Math.abs(drift)>0.25){
     try{c.video.currentTime=want;}catch(e){}
     c.video.playbackRate=c.speed;
   }else if(S.playing&&inRange){
     /* 小漂移用速率微調追回，不要一直 seek（iOS seek 會頓） */
-    c.video.playbackRate=clamp(c.speed*(1+drift*1.5),0.05,3);
+    c.video.playbackRate=clamp(c.speed*(1+drift*3),0.05,3);
   }else c.video.playbackRate=c.speed;
   if(S.playing&&inRange){if(c.video.paused)c.video.play().catch(()=>{});}
   else if(!c.video.paused)c.video.pause();
@@ -532,7 +553,6 @@ document.querySelectorAll(".panel .check").forEach(b=>b.onclick=closePanels);
 /* ===== 上傳與截取 ===== */
 const trimState={side:null,duration:0,start:0,end:0,isNew:false};
 function pickFile(side){$(side==="mine"?"fileMine":"fileRef").click();}
-$("btnMine").onclick=()=>pickFile("mine"); $("btnRef").onclick=()=>pickFile("ref");
 $("upMine2").onclick=()=>pickFile("mine"); $("upRef2").onclick=()=>pickFile("ref");
 $("retrimMine").onclick=()=>{if(clips.mine.ready)openTrim("mine",false);else setStatus("先上傳我的影片");};
 $("retrimRef").onclick=()=>{if(clips.ref.ready)openTrim("ref",false);else setStatus("先上傳示範影片");};
@@ -642,7 +662,6 @@ $("trimConfirm").onclick=async()=>{
   await afterClipReady(side);
 };
 function updateInfo(){
-  $("uploads").classList.toggle("hide",clips.mine.ready&&clips.ref.ready);
   for(const side of["mine","ref"]){
     const c=clips[side];
     $(side==="mine"?"infoMine":"infoRef").textContent=c.ready?
@@ -671,18 +690,22 @@ async function getLandmarker(){
     const vision=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
     const fileset=await vision.FilesetResolver.forVisionTasks(
       "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-    const opts=delegate=>({baseOptions:{
-      modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+    const opts=(model,delegate)=>({baseOptions:{
+      modelAssetPath:`https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${model}/float16/1/pose_landmarker_${model}.task`,
       delegate},runningMode:"IMAGE",numPoses:3,
       minPoseDetectionConfidence:0.4,minPosePresenceConfidence:0.4});
-    try{landmarker=await vision.PoseLandmarker.createFromOptions(fileset,opts("GPU"));}
-    catch(e){landmarker=await vision.PoseLandmarker.createFromOptions(fileset,opts("CPU"));}
+    /* full 模型準確度較高（9.4MB）；失敗依序退 lite / CPU */
+    for(const[model,delegate]of[["full","GPU"],["full","CPU"],["lite","GPU"],["lite","CPU"]]){
+      try{landmarker=await vision.PoseLandmarker.createFromOptions(fileset,opts(model,delegate));break;}
+      catch(e){landmarker=null;}
+    }
+    if(!landmarker)throw new Error("landmarker init failed");
     return landmarker;
   })();
   try{return await landmarkerPromise;}
   catch(e){landmarkerPromise=null;throw e;}
 }
-function cacheKey(c){return "pc-track-v2|"+(c.file?c.file.name+"|"+c.file.size:"")+"|"+c.trimStart.toFixed(2)+"|"+c.trimEnd.toFixed(2);}
+function cacheKey(c){return "pc-track-v3|"+(c.file?c.file.name+"|"+c.file.size:"")+"|"+c.trimStart.toFixed(2)+"|"+c.trimEnd.toFixed(2);}
 function readCache(c){
   try{const t=JSON.parse(localStorage.getItem(cacheKey(c))||"null");
     return Array.isArray(t)&&t.length>=2?cleanTrack(t):null;}catch(e){return null;}
@@ -704,10 +727,10 @@ async function captureFrame(video,canvas){
   return true;
 }
 async function measureFrame(lm,video,canvas,tAbs,vw,vh,prev){
-  for(let attempt=0;attempt<3;attempt++){
+  for(let attempt=0;attempt<4;attempt++){
     await seekVideo(video,tAbs,3000);
     /* seek 沒到位就不要拿舊幀量測（會造成位置與時間對不上） */
-    if(Math.abs(video.currentTime-tAbs)>0.12){
+    if(Math.abs(video.currentTime-tAbs)>0.05){
       await new Promise(r=>setTimeout(r,60));
       continue;
     }
@@ -724,14 +747,14 @@ async function measureFrame(lm,video,canvas,tAbs,vw,vh,prev){
   }
   return null;
 }
-async function measureClip(side,lm,times,onProgress){
+async function measureClip(side,lm,times,onProgress,seedPrev){
   const c=clips[side];
   const video=document.createElement("video");
   video.muted=true;video.playsInline=true;video.preload="auto";video.src=c.url;
   await waitMeta(video);
   const canvas=document.createElement("canvas");
   canvas.width=640;canvas.height=Math.max(2,Math.round(640*c.vh/c.vw));
-  const out=[]; let prev=null;
+  const out=[]; let prev=seedPrev||null;
   for(const t of times){
     if(S.measureCancel)break;
     let pt=null, usedT=t;
@@ -773,8 +796,8 @@ async function measureAll(force){
         const need=side==="mine"?needMine:needRef;
         if(!need)continue;
         const dur=clipDur(clips[side]);
-        const all=sampleTimes(dur,0.35);
-        const prelim=[0,0.33,0.66,1].map(f=>all[Math.min(all.length-1,Math.round(f*(all.length-1)))]);
+        const all=sampleTimes(dur,0.2);
+        const prelim=[0,0.2,0.4,0.6,0.8,1].map(f=>all[Math.min(all.length-1,Math.round(f*(all.length-1)))]);
         plan[side]={all,prelim:[...new Set(prelim)]};
         total+=all.length;
       }
@@ -797,7 +820,9 @@ async function measureAll(force){
       for(const side of["mine","ref"]){
         if(!plan[side]||S.measureCancel)continue;
         const rest=plan[side].all.filter(t=>!plan[side].prelim.includes(t));
-        const pts=await measureClip(side,lm,rest,prog);
+        /* 連續性種子：用初步軌跡中離第一個補量時間最近的點，避免跳到背景人物 */
+        const seed=clips[side].track&&rest.length?interpTrack(clips[side].track,rest[0]):null;
+        const pts=await measureClip(side,lm,rest,prog,seed);
         const merged=[...(clips[side].track||[]),...pts].sort((a,b)=>a.t-b.t);
         if(merged.length>=2){clips[side].track=cleanTrack(merged);writeCache(clips[side]);}
       }
