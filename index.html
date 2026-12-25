@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>運動姿勢比對 v3</title><!-- pose-compare v3: alignment accuracy + UI (play center, no top uploads, no panel titles, no emoji) -->
+<title>運動姿勢比對 v4</title><!-- pose-compare v4: robust time offset + filmstrip white-frame trim -->
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -72,14 +72,28 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
 .small{font-size:13px;color:#999}
 #trimModal{position:fixed;inset:0;background:#000;z-index:80;display:none;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #trimModal.open{display:flex}
-#trimHead{display:flex;align-items:center;justify-content:space-between;padding:8px 12px}
+#trimHead{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;flex:0 0 auto}
 #trimHead button{padding:8px 14px}
 #trimHead button svg{display:block}
-#trimVideoWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;background:#000}
+#trimSegLabel{font-size:15px;color:#ddd}
+#trimVideoWrap{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:0;background:#000;position:relative}
 #trimVideo{max-width:100%;max-height:100%}
-#filmstrip{display:flex;gap:2px;padding:8px 12px;overflow-x:auto;min-height:64px}
-#filmstrip canvas{height:48px;background:#222;flex:0 0 auto}
-#trimControls{background:#161617;padding:8px 14px calc(14px + env(safe-area-inset-bottom))}
+#trimPlayBtn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:18px;filter:drop-shadow(0 1px 6px #000)}
+#trimPlayBtn svg{display:block}
+#trimBar{background:#111;padding:10px 0 calc(10px + env(safe-area-inset-bottom));flex:0 0 auto}
+#filmWrap{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#filmWrap::-webkit-scrollbar{display:none}
+#filmInner{position:relative;height:72px;margin:0 auto}
+#filmInner canvas{position:absolute;top:4px;height:64px;background:#262628;display:block}
+#trimDimL,#trimDimR{position:absolute;top:0;height:72px;background:rgba(0,0,0,.68);pointer-events:none}
+#trimFrame{position:absolute;top:0;height:72px;border:3px solid #fff;box-sizing:border-box;touch-action:none;cursor:grab}
+#trimFrame .handle{position:absolute;top:0;width:24px;height:100%;touch-action:none;cursor:ew-resize;display:flex;align-items:center;justify-content:center}
+#trimFrame .handle::after{content:"";width:4px;height:28px;background:#fff}
+#trimHandleL{left:-3px}
+#trimHandleR{right:-3px}
+#trimPlayhead{position:absolute;top:0;width:2px;height:72px;background:#fff;pointer-events:none;display:none}
+#trimFoot{display:flex;align-items:center;gap:8px;padding:8px 14px 0}
+#trimFoot .small{flex:1}
 .hidden{display:none!important}
 </style>
 </head>
@@ -87,7 +101,7 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
 <div id="app">
   <input type="file" id="fileMine" accept="video/*" class="hidden">
   <input type="file" id="fileRef" accept="video/*" class="hidden">
-  <div id="status"><span class="grow" id="statusText">點下方「上傳」選擇兩部影片</span><button id="cancelMeasure" class="hidden">取消量測</button></div>
+  <div id="status"><span class="grow" id="statusText">v4 · 點下方「上傳」選擇兩部影片</span><button id="cancelMeasure" class="hidden">取消量測</button></div>
   <div id="measureBarWrap"><div id="measureBar"></div></div>
   <div id="stageWrap">
     <div id="zoomLayer">
@@ -149,7 +163,7 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
       <div class="preset" data-speed-for="ref"></div>
     </div>
     <div class="band2">
-      <div class="row"><label>時間偏移</label><input type="range" id="offsetRange" min="-300" max="300" value="0"><span class="val" id="offsetVal">0.00s</span></div>
+      <div class="row"><label>時間偏移</label><button id="offsetMinus" aria-label="偏移減0.01秒">−</button><input type="range" id="offsetRange" min="-1000" max="1000" step="1" value="0"><button id="offsetPlus" aria-label="偏移加0.01秒">+</button><span class="val" id="offsetVal">0.00s</span></div>
       <div class="small">正值＝示範延後開始</div>
     </div>
     <div class="seg">
@@ -187,18 +201,21 @@ input[type=text]{width:100%;background:#222;color:#fff;border:none;padding:12px;
   </section>
 </div>
 <div id="trimModal">
-  <div id="trimHead"><button id="trimCancel" aria-label="取消"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M5 5 L19 19 M19 5 L5 19"/></svg></button><span id="trimTitle">截取</span><button id="trimConfirm" aria-label="確認"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
-  <div id="trimVideoWrap"><video id="trimVideo" playsinline muted preload="auto"></video></div>
-  <div id="filmstrip"></div>
-  <div id="trimControls">
-    <div class="row"><label>開始</label><input type="range" id="trimStart" min="0" max="1000" value="0"><span class="val" id="trimStartVal">0.0s</span></div>
-    <div class="row"><label>結束</label><input type="range" id="trimEnd" min="0" max="1000" value="1000"><span class="val" id="trimEndVal">0.0s</span></div>
-    <div class="row"><span class="grow small" id="trimLen"></span><button id="trimPlay">試播</button><button id="trimWhole">整段（≤10秒）</button></div>
+  <div id="trimHead"><button id="trimCancel" aria-label="取消"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M5 5 L19 19 M19 5 L5 19"/></svg></button><span id="trimSegLabel"></span><button id="trimConfirm" aria-label="確認"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 L9.5 18 L20 6"/></svg></button></div>
+  <div id="trimVideoWrap"><video id="trimVideo" playsinline muted preload="auto"></video><button id="trimPlayBtn" aria-label="試播"></button></div>
+  <div id="trimBar">
+    <div id="filmWrap"><div id="filmInner">
+      <div id="trimDimL"></div><div id="trimDimR"></div>
+      <div id="trimFrame"><div class="handle" id="trimHandleL"></div><div class="handle" id="trimHandleR"></div></div>
+      <div id="trimPlayhead"></div>
+    </div></div>
+    <div id="trimFoot"><span class="small" id="trimThumbStatus"></span><button id="trimWhole">整段（≤10秒）</button></div>
   </div>
 </div>
 <script type="module">
 /* ===== 純函式（可獨立測試） ===== */
 function clamp(v,a,b){return Math.min(b,Math.max(a,v));}
+const TRACK_KEYS=["scx","scy","hcx","hcy","torso","wx","wy","bx0","by0","bx1","by1","lwx","lwy","rwx","rwy","la","ra","lean","hy","sy"];
 function interpTrack(track,t){
   if(!track||!track.length)return null;
   if(t<=track[0].t)return track[0];
@@ -208,7 +225,7 @@ function interpTrack(track,t){
   while(hi-lo>1){const m=(lo+hi)>>1;if(track[m].t<=t)lo=m;else hi=m;}
   const a=track[lo],b=track[hi],f=(t-a.t)/Math.max(1e-6,b.t-a.t);
   const o={t};
-  for(const k of["scx","scy","hcx","hcy","torso","wx","wy","bx0","by0","bx1","by1"])o[k]=a[k]+(b[k]-a[k])*f;
+  for(const k of TRACK_KEYS){const av=a[k],bv=b[k];o[k]=(av==null&&bv==null)?0:(av==null?bv:(bv==null?av:av+(bv-av)*f));}
   return o;
 }
 function computeRect(pt,vw,vh,W,H,targetTorso,centerX,centerY,mirror){
@@ -234,62 +251,110 @@ function stageTotal(mineDur,mineSpeed,refDur,refSpeed,offset){
   return Math.max(a,b,0.01);
 }
 function estimateOffset(trackA,trackB){
-  if(!trackA||!trackB||trackA.length<4||trackB.length<4)return{offset:0,score:0};
-  /* 多訊號：手腕/肩/髖 y 與軀幹中心 x，正規化後合併互相關 */
-  const feats=tr=>{
-    const dur=tr[tr.length-1].t, out=[];
-    const keys=[["wy",1],["scy",0.6],["hcy",0.6],["scx",0.4]];
-    const stats=keys.map(([k])=>{
-      const vals=[];for(let t=0;t<=dur;t+=0.05)vals.push(interpTrack(tr,t)[k]);
-      const m=vals.reduce((a,b)=>a+b,0)/vals.length;
-      const sd=Math.sqrt(vals.reduce((a,b)=>a+(b-m)*(b-m),0)/vals.length)||1;
-      return{m,sd};
-    });
-    return t=>{const p=interpTrack(tr,t);let v=0;
-      keys.forEach(([k,w],i)=>{v+=w*(p[k]-stats[i].m)/stats[i].sd;});return v;};
-  };
-  const sigA=feats(trackA), sigB=feats(trackB);
+  /* v4 重做。舊版問題：多訊號加總成一條再互相關（主導手被平均掉、訊號互相抵銷）、
+     搜尋 ±2s 且重疊只要 0.8s，短片段在邊界上相關係數灌水（-1.03s/94% 就是這樣來的）、
+     信心直接等於相關係數、沒有歧義檢查。
+     新版：每條特徵分開算 Pearson 再加權平均；重疊至少 max(0.7s, 較短片 55%)；
+     候選分數扣 |offset| 先驗與重疊不足；第二峰太接近視為歧義；信心重新校準。 */
+  if(!trackA||!trackB||trackA.length<4||trackB.length<4)
+    return{offset:0,score:0,corr:0,second:0,overlap:0,ambiguous:true};
   const durA=trackA[trackA.length-1].t, durB=trackB[trackB.length-1].t;
-  let best={offset:0,score:-2};
-  for(let off=-2;off<=2.0001;off+=0.025){
-    /* off=D：mine t 對 ref t-D */
-    const start=Math.max(0,off), end=Math.min(durA,durB+off);
-    if(end-start<0.8)continue;
-    let n=0,sa=0,sb=0,saa=0,sbb=0,sab=0;
-    for(let t=start;t<=end;t+=0.025){
-      const a=sigA(t), b=sigB(t-off);
-      n++;sa+=a;sb+=b;saa+=a*a;sbb+=b*b;sab+=a*b;
+  const shortDur=Math.min(durA,durB);
+  const minOverlap=Math.max(0.7,0.55*shortDur);
+  const DT=0.025;
+  /* 主導手：活動範圍較大的那隻手腕（舊存檔沒有左右手欄位時退回平均手腕） */
+  const range=(tr,k)=>{let lo=1e9,hi=-1e9;for(const p of tr){if(p[k]==null)return 0;lo=Math.min(lo,p[k]);hi=Math.max(hi,p[k]);}return hi-lo;};
+  const domSide=tr=>{
+    if(tr[0].lwy==null||tr[0].rwy==null)return null;
+    return (range(tr,"lwy")+range(tr,"lwx"))>=(range(tr,"rwy")+range(tr,"rwx"))?"l":"r";
+  };
+  /* 特徵定義：[取値函式, 權重]，値已是相對軀幹的正規化座標 */
+  const featureDefs=tr=>{
+    const d=domSide(tr);
+    if(!d)return[
+      [p=>p.wy,3],[p=>p.scy,0.6],[p=>p.hcy,0.6],[p=>p.scx,0.4]];
+    const wx=d+"wx", wy=d+"wy", ang=d==="l"?"la":"ra";
+    return[
+      [p=>p[wy],3],            /* 主導手腕高度（相對肩） */
+      [p=>p[wx],1.5],          /* 主導手腕左右 */
+      [p=>p[ang],1.5],         /* 主導手肘角度 */
+      [p=>p.lean,0.7],         /* 軀幹傾斜 */
+      [p=>p.hy,0.7],           /* 髖高度 */
+      [p=>p.sy,0.5]];          /* 肩高度 */
+  };
+  /* 預先取樣 + z-normalize；另外加主導手腕速度（導數）特徵 */
+  const buildSeries=(tr,dur)=>{
+    const n=Math.floor(dur/DT)+1;
+    const pts=[];for(let i=0;i<n;i++)pts.push(interpTrack(tr,Math.min(dur,i*DT)));
+    const defs=featureDefs(tr);
+    const series=defs.map(([fn,w])=>({vals:pts.map(fn),w}));
+    const d=domSide(tr);
+    if(d){
+      const spd=pts.map((p,i)=>{
+        const q=pts[Math.min(n-1,i+1)];
+        return Math.hypot(q[d+"wx"]-p[d+"wx"],q[d+"wy"]-p[d+"wy"])/DT;
+      });
+      series.push({vals:spd,w:2});
     }
-    if(n<16)continue;
-    const cov=sab-sa*sb/n, va=saa-sa*sa/n, vb=sbb-sb*sb/n;
-    if(va<=1e-9||vb<=1e-9)continue;
-    const score=cov/Math.sqrt(va*vb);
-    if(score>best.score)best={offset:Math.round(off*100)/100,score};
-  }
-  /* 在最佳值附近以 0.01s 步距細修 */
-  if(best.score>-2){
-    const center=best.offset;
-    for(let off=center-0.05;off<=center+0.0501;off+=0.01){
-      const start=Math.max(0,off), end=Math.min(durA,durB+off);
-      if(end-start<0.8)continue;
+    for(const s of series){
+      const m=s.vals.reduce((a,b)=>a+b,0)/n;
+      const sd=Math.sqrt(s.vals.reduce((a,b)=>a+(b-m)*(b-m),0)/n);
+      s.ok=sd>1e-6;
+      s.vals=s.vals.map(v=>s.ok?(v-m)/sd:0);
+    }
+    return series.filter(s=>s.ok);
+  };
+  const serA=buildSeries(trackA,durA), serB=buildSeries(trackB,durB);
+  const m=Math.min(serA.length,serB.length);
+  if(!m)return{offset:0,score:0,corr:0,second:0,overlap:0,ambiguous:true};
+  const at=(vals,t)=>{
+    const x=clamp(t/DT,0,vals.length-1), i=Math.floor(x), f=x-i;
+    return vals[i]+((vals[Math.min(vals.length-1,i+1)]-vals[i])*f);
+  };
+  const corrAt=off=>{
+    const start=Math.max(0,off), end=Math.min(durA,durB+off);
+    const overlap=end-start;
+    if(overlap<minOverlap)return null;
+    let wsum=0,acc=0;
+    for(let k=0;k<m;k++){
+      const A=serA[k].vals,B=serB[k].vals,w=Math.min(serA[k].w,serB[k].w);
       let n=0,sa=0,sb=0,saa=0,sbb=0,sab=0;
-      for(let t=start;t<=end;t+=0.01){
-        const a=sigA(t), b=sigB(t-off);
+      for(let t=start;t<=end;t+=DT){
+        const a=at(A,t),b=at(B,t-off);
         n++;sa+=a;sb+=b;saa+=a*a;sbb+=b*b;sab+=a*b;
       }
-      if(n<16)continue;
-      const cov=sab-sa*sb/n, va=saa-sa*sa/n, vb=sbb-sb*sb/n;
+      const va=saa-sa*sa/n, vb=sbb-sb*sb/n;
       if(va<=1e-9||vb<=1e-9)continue;
-      const score=cov/Math.sqrt(va*vb);
-      if(score>best.score)best={offset:Math.round(off*100)/100,score};
+      acc+=w*(sab-sa*sb/n)/Math.sqrt(va*vb); wsum+=w;
     }
+    if(!wsum)return null;
+    return{corr:acc/wsum,overlap};
+  };
+  const maxOff=Math.min(3,Math.max(durA,durB));
+  const cands=[];
+  for(let off=-maxOff;off<=maxOff+1e-9;off+=0.01){
+    const r=corrAt(off); if(!r)continue;
+    /* 先驗：偏移越大、重疊越少，越需要更強的證據 */
+    const adj=r.corr*Math.sqrt(r.overlap/shortDur)-0.06*Math.abs(off)/shortDur;
+    cands.push({offset:Math.round(off*100)/100,corr:r.corr,overlap:r.overlap,adj});
   }
-  return best;
+  if(!cands.length)return{offset:0,score:0,corr:0,second:0,overlap:0,ambiguous:true};
+  cands.sort((a,b)=>b.adj-a.adj);
+  const best=cands[0];
+  const second=cands.find(c=>Math.abs(c.offset-best.offset)>0.25);
+  const gap=second?best.adj-second.adj:1;
+  const ambiguous=gap<0.04;
+  /* 信心校準：相關強度 × 重疊比例 × 峰值明確度，不再直接拿相關係數當信心 */
+  const conf=clamp(Math.max(0,best.corr),0,1)
+    *clamp(best.overlap/shortDur,0,1)
+    *(ambiguous?0.55:clamp(0.7+gap*2,0.7,1));
+  return{offset:best.offset,score:conf,corr:best.corr,
+    second:second?second.offset:0,overlap:best.overlap,ambiguous};
 }
 function cleanTrack(track){
   if(!track||track.length<3)return track?[...track].sort((a,b)=>a.t-b.t):track;
   const tr=[...track].sort((a,b)=>a.t-b.t).filter((p,i,a)=>i===0||p.t-a[i-1].t>0.01);
-  const keys=["scx","scy","hcx","hcy","torso","wx","wy","bx0","by0","bx1","by1"];
+  const keys=TRACK_KEYS.filter(k=>tr.every(p=>p[k]!=null));
   const cx=p=>(p.scx+p.hcx)/2, cy=p=>(p.scy+p.hcy)/2;
   /* 異常點：與前後鄰居中點差太遠（例如抓到背景的人）→ 用鄰居平均取代 */
   const orig=tr.map(p=>({...p}));
@@ -329,7 +394,18 @@ function posePoint(lms,vw,vh){
   let bx0=1,by0=1,bx1=0,by1=0;
   const vis=lms.filter(p=>(p.visibility??1)>0.5);
   for(const p of (vis.length>=8?vis:lms)){bx0=Math.min(bx0,p.x);by0=Math.min(by0,p.y);bx1=Math.max(bx1,p.x);by1=Math.max(by1,p.y);}
-  return {scx,scy,hcx,hcy,torso,wx:(P(15).x+P(16).x)/2,wy:(P(15).y+P(16).y)/2,bx0,by0,bx1,by1};
+  /* 時間偏移特徵：左右手腕相對肩中心、以軀幹長為單位；手肘角度；軀幹傾斜 */
+  const rel=p=>({x:(p.x-scx)*vw/torso,y:(p.y-scy)*vh/torso});
+  const lw=rel(P(15)), rw=rel(P(16));
+  const elbowAngle=(s,e,w)=>{
+    const ax=(s.x-e.x)*vw, ay=(s.y-e.y)*vh, bx=(w.x-e.x)*vw, by=(w.y-e.y)*vh;
+    const d=Math.hypot(ax,ay)*Math.hypot(bx,by);
+    return d<1e-6?0:Math.acos(clamp((ax*bx+ay*by)/d,-1,1));
+  };
+  return {scx,scy,hcx,hcy,torso,wx:(P(15).x+P(16).x)/2,wy:(P(15).y+P(16).y)/2,bx0,by0,bx1,by1,
+    lwx:lw.x,lwy:lw.y,rwx:rw.x,rwy:rw.y,
+    la:elbowAngle(P(11),P(13),P(15)),ra:elbowAngle(P(12),P(14),P(16)),
+    lean:(scx-hcx)*vw/torso,hy:hcy*vh/torso,sy:scy*vh/torso};
 }
 function choosePose(list,vw,vh,prev){
   const pts=(list||[]).map(l=>posePoint(l,vw,vh)).filter(Boolean);
@@ -360,7 +436,27 @@ function chooseTargetTorso(W,H,clips,mode){
   }
   return Math.max(20,target);
 }
-window.__poseCompareTest={clamp,interpTrack,computeRect,estimateOffset,chooseTargetTorso,median,cleanTrack,choosePose,posePoint,stageLocal,stageInRange,stageTotal};
+
+/* ===== 截取白框邏輯（純函式） ===== */
+const TRIM_MAX=10, TRIM_MIN=0.3;
+function trimMove(start,end,delta,dur){
+  const len=end-start;
+  const ns=clamp(start+delta,0,Math.max(0,dur-len));
+  return{start:ns,end:ns+len};
+}
+function trimResizeLeft(start,end,t,dur){
+  const ns=clamp(t,Math.max(0,end-TRIM_MAX),end-TRIM_MIN);
+  return{start:clamp(ns,0,dur),end};
+}
+function trimResizeRight(start,end,t,dur){
+  const ne=clamp(t,start+TRIM_MIN,Math.min(dur,start+TRIM_MAX));
+  return{start,end:ne};
+}
+function trimPxPerSec(dur,wrapW){
+  if(dur<=12)return Math.max(24,wrapW/Math.max(1,dur));
+  return 36; /* 長影片固定比例，底片條橫向捲動 */
+}
+window.__poseCompareTest={clamp,interpTrack,computeRect,estimateOffset,chooseTargetTorso,median,cleanTrack,choosePose,posePoint,stageLocal,stageInRange,stageTotal,trimMove,trimResizeLeft,trimResizeRight,trimPxPerSec};
 
 /* ===== 狀態 ===== */
 const $=id=>document.getElementById(id);
@@ -372,7 +468,7 @@ const S={playing:false,mt:0,offset:0,opacity:0.5,mode:"overlap",negative:false,m
 try{const p=JSON.parse(localStorage.getItem("pc-settings")||"{}");
   if(p.mode)S.mode=p.mode; S.negative=!!p.negative; if(p.opacity)S.opacity=p.opacity;}catch(e){}
 function persistSettings(){try{localStorage.setItem("pc-settings",JSON.stringify({mode:S.mode,negative:S.negative,opacity:S.opacity}));}catch(e){}}
-function setStatus(t){$("statusText").textContent=t.startsWith("v3")?t:"v3 · "+t;}
+function setStatus(t){$("statusText").textContent=t.startsWith("v4")?t:"v4 · "+t;}
 function clipDur(c){return Math.max(0,c.trimEnd-c.trimStart);}
 function totalTime(){
   return stageTotal(
@@ -585,75 +681,170 @@ function seekVideo(v,t,timeout=2500){return new Promise(res=>{
   setTimeout(finish,timeout);
   try{v.currentTime=t;}catch(e){finish();}
 });}
+let trimToken=0, trimTrial=null;
+function stopTrimTrial(){
+  if(trimTrial)cancelAnimationFrame(trimTrial);
+  trimTrial=null;$("trimVideo").pause();
+  $("trimPlayBtn").innerHTML=ICON_PLAY;$("trimPlayhead").style.display="none";
+}
 async function openTrim(side,isNew){
   const c=clips[side];
+  stopTrimTrial();
   trimState.side=side;trimState.isNew=isNew;trimState.duration=c.duration;
-  trimState.start=c.trimStart;trimState.end=c.trimEnd;
-  $("trimTitle").textContent=(side==="mine"?"我的影片":"示範影片")+"・截取（≤10秒）";
+  /* 重新截取保留上次選取範圍 */
+  trimState.start=clamp(c.trimStart,0,Math.max(0,c.duration-TRIM_MIN));
+  trimState.end=clamp(c.trimEnd,trimState.start+TRIM_MIN,Math.min(c.duration,trimState.start+TRIM_MAX));
   const tv=$("trimVideo"); tv.src=c.url;
   $("trimModal").classList.add("open");
-  try{await waitMeta(tv);}catch(e){}
+  $("trimPlayBtn").innerHTML=ICON_PLAY;
+  layoutFilmstrip();
   updateTrimUI();
+  try{await waitMeta(tv);}catch(e){}
   await seekVideo(tv,trimState.start);
-  buildFilmstrip(c);
+  buildFilmstrip(c,++trimToken);
 }
-async function buildFilmstrip(c){
-  const strip=$("filmstrip"); strip.innerHTML="";
-  const tv=document.createElement("video");
-  tv.muted=true;tv.playsInline=true;tv.src=c.url;
-  try{await waitMeta(tv);}catch(e){return;}
-  const n=10;
-  for(let i=0;i<n;i++){
-    if(!$("trimModal").classList.contains("open"))break;
-    const t=c.duration*(i+0.5)/n;
-    await seekVideo(tv,Math.min(t,c.duration-0.05),1500);
-    const cv=document.createElement("canvas");
-    cv.width=72;cv.height=48;
-    try{cv.getContext("2d").drawImage(tv,0,0,72,48);}catch(e){}
-    strip.appendChild(cv);
-  }
-  tv.removeAttribute("src");
+function layoutFilmstrip(){
+  const wrap=$("filmWrap"), inner=$("filmInner");
+  const wrapW=wrap.clientWidth||window.innerWidth;
+  trimState.pps=trimPxPerSec(trimState.duration,wrapW);
+  inner.style.width=Math.max(wrapW,Math.ceil(trimState.duration*trimState.pps))+"px";
+  /* 長影片捲到選取框附近 */
+  const x=trimState.start*trimState.pps;
+  wrap.scrollLeft=clamp(x-wrapW*0.2,0,Math.max(0,inner.clientWidth-wrapW));
 }
 function updateTrimUI(){
-  const d=trimState.duration||1;
-  $("trimStart").value=Math.round(trimState.start/d*1000);
-  $("trimEnd").value=Math.round(trimState.end/d*1000);
-  $("trimStartVal").textContent=trimState.start.toFixed(1)+"s";
-  $("trimEndVal").textContent=trimState.end.toFixed(1)+"s";
-  $("trimLen").textContent="長度 "+(trimState.end-trimState.start).toFixed(1)+" 秒";
+  const pps=trimState.pps||30;
+  const x0=trimState.start*pps, x1=trimState.end*pps;
+  const frame=$("trimFrame");
+  frame.style.left=x0+"px";frame.style.width=Math.max(28,x1-x0)+"px";
+  const dimL=$("trimDimL"),dimR=$("trimDimR");
+  dimL.style.left="0px";dimL.style.width=x0+"px";
+  dimR.style.left=x1+"px";dimR.style.width=Math.max(0,trimState.duration*pps-x1)+"px";
+  $("trimSegLabel").textContent=
+    trimState.start.toFixed(1)+"–"+trimState.end.toFixed(1)+"s · "+
+    (trimState.end-trimState.start).toFixed(1)+" 秒";
 }
-$("trimStart").oninput=e=>{
-  const d=trimState.duration;
-  trimState.start=clamp(e.target.value/1000*d,0,Math.max(0,trimState.end-0.5));
-  if(trimState.end-trimState.start>10)trimState.end=trimState.start+10;
-  updateTrimUI();seekVideo($("trimVideo"),trimState.start);
+let trimSeekTimer=0;
+function trimPreviewSeek(t){
+  const now=Date.now();
+  if(now-trimSeekTimer<80)return;
+  trimSeekTimer=now;
+  seekVideo($("trimVideo"),clamp(t,0,Math.max(0,trimState.duration-0.03)),1200);
+}
+/* 白框拖曳：框身移動、左右把手調整、點底片條跳預覽；邊緣自動捲動 */
+(()=>{const wrap=$("filmWrap"),inner=$("filmInner"),frame=$("trimFrame");
+  let drag=null;
+  const timeAt=e=>{
+    const r=inner.getBoundingClientRect();
+    return clamp((e.clientX-r.left)/(trimState.pps||30),0,trimState.duration);
+  };
+  const onDown=(mode)=>e=>{
+    e.preventDefault();e.stopPropagation();stopTrimTrial();
+    drag={mode,startX:e.clientX,start:trimState.start,end:trimState.end,pointerId:e.pointerId};
+    try{frame.setPointerCapture(e.pointerId);}catch(err){}
+  };
+  frame.addEventListener("pointerdown",onDown("move"));
+  $("trimHandleL").addEventListener("pointerdown",onDown("left"));
+  $("trimHandleR").addEventListener("pointerdown",onDown("right"));
+  frame.addEventListener("pointermove",e=>{
+    if(!drag||e.pointerId!==drag.pointerId)return;
+    e.preventDefault();
+    /* 拖到可視邊緣時自動捲動底片條 */
+    const wr=wrap.getBoundingClientRect();
+    if(e.clientX<wr.left+36)wrap.scrollLeft-=14;
+    else if(e.clientX>wr.right-36)wrap.scrollLeft+=14;
+    const dt=(e.clientX-drag.startX)/(trimState.pps||30);
+    let r;
+    if(drag.mode==="move")r=trimMove(drag.start,drag.end,dt,trimState.duration);
+    else if(drag.mode==="left")r=trimResizeLeft(drag.start,drag.end,drag.start+dt,trimState.duration);
+    else r=trimResizeRight(drag.start,drag.end,drag.end+dt,trimState.duration);
+    trimState.start=r.start;trimState.end=r.end;
+    updateTrimUI();
+    trimPreviewSeek(drag.mode==="right"?trimState.end-0.03:trimState.start);
+  });
+  const endDrag=e=>{
+    if(!drag||e.pointerId!==drag.pointerId)return;
+    const mode=drag.mode;drag=null;
+    seekVideo($("trimVideo"),mode==="right"?Math.max(trimState.start,trimState.end-0.03):trimState.start);
+  };
+  frame.addEventListener("pointerup",endDrag);
+  frame.addEventListener("pointercancel",endDrag);
+  /* 點底片條（框外）跳到該時間預覽 */
+  inner.addEventListener("pointerdown",e=>{
+    if(e.target.closest("#trimFrame"))return;
+    stopTrimTrial();
+    trimPreviewSeek(timeAt(e));
+    seekVideo($("trimVideo"),timeAt(e));
+  });
+})();
+async function buildFilmstrip(c,token){
+  const inner=$("filmInner");
+  inner.querySelectorAll("canvas").forEach(cv=>cv.remove());
+  const dur=c.duration, pps=trimState.pps||30;
+  const interval=Math.max(0.5,dur/40);
+  const n=Math.max(1,Math.ceil(dur/interval));
+  const canvases=[];
+  for(let i=0;i<n;i++){
+    const cv=document.createElement("canvas");
+    const w=Math.max(8,Math.ceil(Math.min(interval,dur-i*interval)*pps));
+    cv.width=w*2;cv.height=128;
+    cv.style.left=(i*interval*pps)+"px";cv.style.width=w+"px";
+    inner.insertBefore(cv,$("trimDimL"));
+    canvases.push(cv);
+  }
+  const tv=document.createElement("video");
+  tv.muted=true;tv.playsInline=true;tv.preload="auto";tv.src=c.url;
+  const status=$("trimThumbStatus");
+  try{await waitMeta(tv);}catch(e){status.textContent="";return;}
+  let done=0;
+  for(let i=0;i<n;i++){
+    if(token!==trimToken||!$("trimModal").classList.contains("open"))break;
+    const t=Math.min(dur-0.03,i*interval+interval/2);
+    await seekVideo(tv,t,1200);
+    if(token!==trimToken)break;
+    const cv=canvases[i],ctx=cv.getContext("2d");
+    try{
+      /* cover 裁切填滿縮圖 */
+      const vw=tv.videoWidth,vh=tv.videoHeight;
+      if(vw&&vh){
+        const scale=Math.max(cv.width/vw,cv.height/vh);
+        const dw=vw*scale,dh=vh*scale;
+        ctx.drawImage(tv,(cv.width-dw)/2,(cv.height-dh)/2,dw,dh);
+      }
+    }catch(e){/* 擷取失敗留灰色佔位，白框照樣可拖 */}
+    done++;
+    status.textContent=done<n?`縮圖載入中 ${done}/${n}`:"";
+  }
+  status.textContent="";
+  tv.removeAttribute("src");
+}
+$("trimWhole").onclick=()=>{
+  stopTrimTrial();
+  trimState.start=0;trimState.end=Math.min(TRIM_MAX,trimState.duration);
+  layoutFilmstrip();updateTrimUI();seekVideo($("trimVideo"),0);
 };
-$("trimEnd").oninput=e=>{
-  const d=trimState.duration;
-  trimState.end=clamp(e.target.value/1000*d,trimState.start+0.5,d);
-  if(trimState.end-trimState.start>10)trimState.start=trimState.end-10;
-  updateTrimUI();seekVideo($("trimVideo"),Math.max(trimState.start,trimState.end-0.1));
-};
-$("trimWhole").onclick=()=>{trimState.start=0;trimState.end=Math.min(10,trimState.duration);updateTrimUI();};
-let trimTrial=null;
-$("trimPlay").onclick=async()=>{
+$("trimPlayBtn").onclick=async()=>{
   const tv=$("trimVideo");
-  if(trimTrial){clearInterval(trimTrial);trimTrial=null;tv.pause();$("trimPlay").textContent="試播";return;}
+  if(trimTrial){stopTrimTrial();return;}
   await seekVideo(tv,trimState.start);
   tv.play().catch(()=>{});
-  $("trimPlay").textContent="停止";
-  trimTrial=setInterval(()=>{
-    if(tv.currentTime>=trimState.end){tv.pause();clearInterval(trimTrial);trimTrial=null;$("trimPlay").textContent="試播";}
-  },80);
+  $("trimPlayBtn").innerHTML=ICON_PAUSE;
+  const ph=$("trimPlayhead");ph.style.display="block";
+  const tick=()=>{
+    ph.style.left=(tv.currentTime*(trimState.pps||30))+"px";
+    if(tv.currentTime>=trimState.end||tv.ended){stopTrimTrial();return;}
+    trimTrial=requestAnimationFrame(tick);
+  };
+  trimTrial=requestAnimationFrame(tick);
 };
 $("trimCancel").onclick=()=>{
-  if(trimTrial)clearInterval(trimTrial);trimTrial=null;
-  $("trimVideo").pause();$("trimModal").classList.remove("open");
+  trimToken++;stopTrimTrial();
+  $("trimModal").classList.remove("open");
   if(trimState.isNew)setStatus("已取消，可重新上傳");
 };
 $("trimConfirm").onclick=async()=>{
-  if(trimTrial)clearInterval(trimTrial);trimTrial=null;
-  $("trimVideo").pause();$("trimModal").classList.remove("open");
+  trimToken++;stopTrimTrial();
+  $("trimModal").classList.remove("open");
   const side=trimState.side,c=clips[side];
   const changed=Math.abs(c.trimStart-trimState.start)>0.01||Math.abs(c.trimEnd-trimState.end)>0.01;
   c.trimStart=trimState.start;c.trimEnd=trimState.end;c.ready=true;
@@ -705,7 +896,7 @@ async function getLandmarker(){
   try{return await landmarkerPromise;}
   catch(e){landmarkerPromise=null;throw e;}
 }
-function cacheKey(c){return "pc-track-v3|"+(c.file?c.file.name+"|"+c.file.size:"")+"|"+c.trimStart.toFixed(2)+"|"+c.trimEnd.toFixed(2);}
+function cacheKey(c){return "pc-track-v4|"+(c.file?c.file.name+"|"+c.file.size:"")+"|"+c.trimStart.toFixed(2)+"|"+c.trimEnd.toFixed(2);}
 function readCache(c){
   try{const t=JSON.parse(localStorage.getItem(cacheKey(c))||"null");
     return Array.isArray(t)&&t.length>=2?cleanTrack(t):null;}catch(e){return null;}
@@ -812,7 +1003,8 @@ async function measureAll(force){
       }
       if(!S.measureCancel&&clips.mine.track&&clips.ref.track){
         const est0=estimateOffset(clips.mine.track,clips.ref.track);
-        if(est0.score>=0.55){S.offset=est0.offset;syncOffsetUI();}
+        /* 初步幀少、估算不可靠，門檻拉高；不確定就等補齊後再估，不要先套錯的 */
+        if(est0.score>=0.75&&!est0.ambiguous){S.offset=est0.offset;syncOffsetUI();}
         setStatus("初步對齊完成，可先播放，背景補量中…");
         S.mt=0;syncVideo("mine",true);syncVideo("ref",true);setPlaying(true);
       }
@@ -832,9 +1024,9 @@ async function measureAll(force){
     const okRef=clips.ref.track&&clips.ref.track.length>=2;
     if(okMine&&okRef){
       const est=estimateOffset(clips.mine.track,clips.ref.track);
-      if(est.score>=0.55){S.offset=est.offset;syncOffsetUI();
+      if(est.score>=0.5&&!est.ambiguous){S.offset=est.offset;syncOffsetUI();
         setStatus(`對齊完成，自動時間偏移 ${est.offset.toFixed(2)}s（信心 ${Math.round(est.score*100)}%）`);}
-      else setStatus("對齊完成；時間偏移信心不足，請在「時間」手動調整");
+      else setStatus(`對齊完成；時間偏移不確定（最佳猜測 ${est.offset.toFixed(2)}s、信心 ${Math.round(est.score*100)}%），請在「時間」用偏移滑桿手動對準`);
       $("alignInfo").textContent=`我的 ${clips.mine.track.length} 幀／示範 ${clips.ref.track.length} 幀`;
       closePanels();
       S.mt=0;syncVideo("mine",true);syncVideo("ref",true);setPlaying(true);
@@ -859,8 +1051,11 @@ function syncOffsetUI(){
   $("offsetRange").value=Math.round(S.offset*100);
   $("offsetVal").textContent=S.offset.toFixed(2)+"s";
 }
-$("offsetRange").oninput=e=>{S.offset=e.target.value/100;syncOffsetUI();
-  S.mt=clamp(S.mt,0,totalTime());syncVideo("mine",true);syncVideo("ref",true);render();};
+function applyOffset(v){S.offset=clamp(Math.round(v*100)/100,-10,10);syncOffsetUI();
+  S.mt=clamp(S.mt,0,totalTime());syncVideo("mine",true);syncVideo("ref",true);render();}
+$("offsetRange").oninput=e=>applyOffset(e.target.value/100);
+$("offsetMinus").onclick=()=>applyOffset(S.offset-0.01);
+$("offsetPlus").onclick=()=>applyOffset(S.offset+0.01);
 function setSpeed(side,v){
   /* 換速度不跳格：以我的 clip 位置為錨換算舞台時間（offset 是 clip 秒，不受影響） */
   const mineLocal=clips.mine.ready?localTime("mine",S.mt):0;
@@ -1025,7 +1220,7 @@ $("exportBtn").onclick=async()=>{
   box.appendChild(a);
 };
 if(window.ResizeObserver)new ResizeObserver(()=>render()).observe(stage);
-window.addEventListener("orientationchange",()=>setTimeout(render,300));
+window.addEventListener("orientationchange",()=>setTimeout(()=>{render();if($("trimModal").classList.contains("open")){layoutFilmstrip();updateTrimUI();}},300));
 setPlayIcons(false);updateInfo();render();
 </script>
 </body>
